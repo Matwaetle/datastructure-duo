@@ -95,6 +95,7 @@
   }
 
   /* ── 화면 ── */
+  function progress(r) { $('#bar').style.visibility = 'visible'; $('#bar i').style.width = r * 100 + '%'; }
   function probs(type) { return Object.keys(PS).map(function (k) { return PS[k]; }).filter(function (p) { return p.type === type; }); }
   var MOCKS = { a: ["t1b", "t2b", "t3b", "t4b", "t5b"], b: ["t1c", "t2c", "t3c", "t4c", "t5c"], c: ["t1a", "t2a", "t3a", "t4a", "t5a"] };
   var MOCK_NAME = { a: "모의 1 (연습 문제)", b: "모의 2 (변형)", c: "모의 3 (기출 유형)" };
@@ -118,29 +119,44 @@
     app.innerHTML = h;
   }
 
+  // 개념 카드와 확인 질문을 한 화면에 하나씩 보여 준다
   function lesson(n) {
-    var l = LS[n];
-    app.innerHTML = "<p><a href='#/'>← 목록</a></p><h1>" + l.title + "</h1>" +
-      l.cards.map(function (c) { return "<section class='card'><h3>" + c[0] + "</h3>" + c[1] + "</section>"; }).join("") + "<h2>확인 질문</h2>";
+    var l = LS[n], screens = [];
+    app.innerHTML = "";
+    l.cards.forEach(function (c) { screens.push(el("<section class='screen'><span class='chip'>" + l.title + "</span><h1>" + c[0] + "</h1><div class='body'>" + c[1] + "</div></section>")); });
     l.quiz.forEach(function (q, i) {
-      var box = el("<section class='card'><h3></h3><div class='opts'></div><p></p></section>");
-      $("h3", box).textContent = q[0];
+      var box = el("<section class='screen'><span class='chip'>확인 질문 " + (i + 1) + " / " + l.quiz.length + "</span><h1></h1><div class='opts'></div><p class='fb' role='status'></p></section>");
+      $("h1", box).textContent = q[0];
       q[1].forEach(function (t, j) {
         var b = document.createElement("button"); b.textContent = t;
         if (S.quiz[n + "." + i] && j === q[2]) b.className = "ok";
         b.onclick = function () {
           Array.prototype.forEach.call(b.parentNode.children, function (x) { x.className = ""; });
-          var ok = j === q[2];
+          var ok = j === q[2], fb = $(".fb", box);
           b.className = ok ? "ok" : "no";
-          $("p", box).textContent = ok ? "정답이에요. " + q[3] : "다시 생각해 보세요. 위의 개념 카드를 확인하세요.";
+          fb.className = "fb " + (ok ? "ok" : "no");
+          fb.textContent = ok ? "정답이에요. " + q[3] : "다시 생각해 보세요. 앞의 개념 화면을 확인하세요.";
           if (ok) { S.quiz[n + "." + i] = 1; save(); }
         };
         $(".opts", box).appendChild(b);
       });
-      app.appendChild(box);
+      screens.push(box);
     });
+    var foot = el("<div class='foot'><div><button id='prev'>이전</button><button class='go' id='next'>계속</button></div></div>"), at = 0;
+    screens.forEach(function (x) { app.appendChild(x); });
+    app.appendChild(foot);
     var next = probs(n)[0];
-    app.appendChild(el("<div class='row'><a class='item' href='" + (next ? "#/p/" + next.id : "#/lesson/1") + "'>다음 →</a></div>"));
+    function show(i) {
+      at = i;
+      screens.forEach(function (x, k) { x.hidden = k !== i; });
+      $("#prev").disabled = !i;
+      $("#next").textContent = i === screens.length - 1 ? (next ? "문제 풀기" : "다음 유형") : "계속";
+      progress((i + 1) / screens.length);
+      window.scrollTo(0, 0);
+    }
+    $("#prev", foot).onclick = function () { show(at - 1); };
+    $("#next", foot).onclick = function () { if (at < screens.length - 1) show(at + 1); else location.hash = next ? "#/p/" + next.id : "#/lesson/1"; };
+    show(0);
   }
 
   // 채점 결과를 box 에 그리고, 모두 통과했는지 돌려준다
@@ -179,10 +195,19 @@
 
   function problem(id) {
     var p = PS[id];
-    app.innerHTML = "<p><a href='#/'>← 목록</a></p><h1>" + p.title + "</h1><p class='sub'>유형 " + p.type + " · " + p.kind + (p.kind === "기출 유형" ? " (학습 자료의 설명을 바탕으로 다시 만든 문제예요)" : "") + "</p>" +
-      "<div class='card'>" + p.desc + "</div><div class='editor'></div>" +
+    app.innerHTML = "<h1>" + p.title + "</h1><p class='sub'>유형 " + p.type + " · " + p.kind + (p.kind === "기출 유형" ? " (학습 자료의 설명을 바탕으로 다시 만든 문제예요)" : "") + "</p>" +
+      "<section class='screen' id='read'><div class='card'>" + p.desc + "</div></section><section id='work' hidden><div class='editor'></div>" +
       "<div class='row'><button class='go' id='g'>✔ 채점</button><button id='reset'>처음 코드로</button><button id='sol'>풀이 보기</button></div><div class='result' id='res'></div>" +
-      "<details class='card'><summary>직접 값을 넣어 실행해 보기</summary><textarea class='try' id='try' aria-label='실행할 코드' placeholder='예: print(" + p.report + "(...))'></textarea><div class='row'><button class='blue' id='run'>▶ 실행</button></div><pre id='out'>(출력)</pre></details><div id='solbox'></div><div class='row' id='nav'></div>";
+      "<details class='card'><summary>직접 값을 넣어 실행해 보기</summary><textarea class='try' id='try' aria-label='실행할 코드' placeholder='예: print(" + p.report + "(...))'></textarea><div class='row'><button class='blue' id='run'>▶ 실행</button></div><pre id='out'>(출력)</pre></details><div id='solbox'></div><div class='row' id='nav'></div></section>" +
+      "<div class='foot'><div><button id='prev' disabled>문제 보기</button><button class='go' id='next'>코드 작성</button></div></div>";
+    function step(work) {
+      $("#read").hidden = work; $("#work").hidden = !work;
+      $("#prev").disabled = !work; $("#next").hidden = work;
+      progress(work ? 1 : 0.5); window.scrollTo(0, 0);
+    }
+    $("#prev").onclick = function () { step(false); };
+    $("#next").onclick = function () { step(true); };
+    step(false);
     var ed = makeEditor($(".editor"), S.code[id] || window.starterOf(p), function (v) { S.code[id] = v; save(); });
     var res = $("#res");
     $("#g").onclick = function () {
@@ -215,13 +240,13 @@
   function mock(k) {
     var ids = MOCKS[k];
     if (!S.run || S.run.k !== k) {
-      app.innerHTML = "<p><a href='#/'>← 목록</a></p><h1>" + MOCK_NAME[k] + "</h1><div class='card'><ul><li>90분 동안 다섯 문제를 풀어요. 시작하면 빈 시작 코드에서 출발해요.</li><li>자료와 풀이를 보지 말고 직접 입력하세요. 붙여넣기는 막혀 있어요.</li><li>[제출하고 채점]을 누르거나 시간이 끝나면 다섯 문제를 한 번에 채점해요.</li><li>권장 시간: 12 · 12 · 15 · 20 · 16분, 검토 15분.</li></ul></div>" +
+      app.innerHTML = "<h1>" + MOCK_NAME[k] + "</h1><div class='card'><ul><li>90분 동안 다섯 문제를 풀어요. 시작하면 빈 시작 코드에서 출발해요.</li><li>자료와 풀이를 보지 말고 직접 입력하세요. 붙여넣기는 막혀 있어요.</li><li>[제출하고 채점]을 누르거나 시간이 끝나면 다섯 문제를 한 번에 채점해요.</li><li>권장 시간: 12 · 12 · 15 · 20 · 16분, 검토 15분.</li></ul></div>" +
         (S.run ? "<p>진행 중인 " + MOCK_NAME[S.run.k] + "이 있어요. 새로 시작하면 그 시험은 지워져요.</p>" : "") + "<div class='row'><button class='go' id='start'>시작</button></div>";
       $("#start").onclick = function () { S.run = { k: k, end: Date.now() + 90 * 60000, code: {}, i: 0, left: 0 }; save(); route(); };
       return;
     }
     var run = S.run, id = ids[run.i], p = PS[id];
-    app.innerHTML = "<div class='row' id='tabs'></div><h1>" + (run.i + 1) + ". " + p.title + "</h1><div class='card'>" + p.desc + "</div><div class='editor'></div>" +
+    app.innerHTML = "<div class='row' id='tabs'></div><h1>" + (run.i + 1) + ". " + p.title + "</h1><div class='row'><button id='vread'>문제</button><button id='vcode'>코드</button></div><div class='card' id='mread'>" + p.desc + "</div><div class='editor' id='mcode'></div>" +
       "<div class='row'><button class='go' id='submit'>제출하고 채점</button><button id='quit'>시험 그만두기</button><span class='sub'>창을 벗어난 횟수: <b id='left'>" + run.left + "</b></span></div><div id='final'></div>";
     ids.forEach(function (_, i) {
       var b = document.createElement("button"); b.textContent = (i + 1) + "번"; if (i === run.i) b.className = "blue";
@@ -229,6 +254,13 @@
       $("#tabs").appendChild(b);
     });
     makeEditor($(".editor"), run.code[id] || window.starterOf(p), function (v) { run.code[id] = v; save(); }, true);
+    function view(code) {
+      run.view = code; $("#mread").hidden = code; $("#mcode").hidden = !code;
+      $("#vread").className = code ? "" : "blue"; $("#vcode").className = code ? "blue" : "";
+    }
+    $("#vread").onclick = function () { view(false); };
+    $("#vcode").onclick = function () { view(true); };
+    view(false);
     boot().catch(function () {});
     $("#quit").onclick = function () { if (confirm("이 시험을 지우고 목록으로 갈까요?")) { S.run = null; save(); location.hash = "#/"; } };
     $("#submit").onclick = function () { if (confirm("지금 제출할까요? 제출하면 더 고칠 수 없어요.")) finish(); };
@@ -246,7 +278,7 @@
     clearInterval(tick); $("#timer").hidden = true;
     var run = S.run, ids = MOCKS[run.k], used = Math.min(90, Math.ceil((Date.now() - (run.end - 90 * 60000)) / 60000));
     editors.forEach(function (e) { e.updateOptions({ readOnly: true }); });
-    app.innerHTML = "<p><a href='#/'>← 목록</a></p><h1>" + MOCK_NAME[run.k] + " 채점</h1><p class='sub'>걸린 시간 약 " + used + "분 · 창을 벗어난 횟수 " + run.left + "</p><div id='all'></div><div id='sum'></div>";
+    app.innerHTML = "<h1>" + MOCK_NAME[run.k] + " 채점</h1><p class='sub'>걸린 시간 약 " + used + "분 · 창을 벗어난 횟수 " + run.left + "</p><div id='all'></div><div id='sum'></div>";
     var ok = 0, chain = Promise.resolve(), out = $("#all"), sum = $("#sum");
     ids.forEach(function (id, i) {
       var p = PS[id], code = run.code[id] || window.starterOf(p);
@@ -277,6 +309,9 @@
     clearInterval(tick); $("#timer").hidden = true;
     editors.forEach(function (e) { e.getModel().dispose(); e.dispose(); }); editors = [];
     var m = location.hash.slice(2).split("/");
+    $("#bar").style.visibility = "hidden";
+    $("#x").hidden = !m[0];
+    $(".brand").hidden = !!m[0];
     if (m[0] === "lesson" && LS[m[1]]) lesson(+m[1]);
     else if (m[0] === "p" && PS[m[1]]) problem(m[1]);
     else if (m[0] === "mock" && MOCKS[m[1]]) mock(m[1]);
