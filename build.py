@@ -285,6 +285,8 @@ def main():
     home = home.replace("/*CATALOG*/null", json.dumps(catalog, ensure_ascii=False))
     (OUT / "index.html").write_text(home, encoding="utf-8")
     (OUT / ".nojekyll").write_text("")
+    # 수행평가 대비 코스: 별도 주소(/suhaeng/)
+    shutil.copytree(SRC / "suhaeng", OUT / "suhaeng")
     for k, v in stats.items():
         print(f"{k:45s} 미리 채운 답 {v['prefilled']:3d}  즉시 확인 {v['checkable']:3d}  문구 {v['copy']:3d}" + (f"  (안 맞아 건너뜀 {v['copy_skip']})" if v['copy_skip'] else ""))
 
